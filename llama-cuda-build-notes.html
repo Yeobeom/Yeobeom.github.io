@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Ubuntu 24.04, RTX 5070 Ti, CUDA Toolkit 13.0 환경에서 llama.cpp를 CUDA 백엔드로 빌드한 기록입니다."
+    />
+    <title>llama.cpp CUDA 13.0 빌드 기록</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Yeobeom home">Yeobeom</a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="/">홈</a>
+        <a href="#environment">환경</a>
+        <a href="#commands">명령어</a>
+        <a href="#sources">출처</a>
+      </nav>
+    </header>
+
+    <main class="doc">
+      <section class="doc-hero" aria-labelledby="doc-title">
+        <div class="doc-hero-copy">
+          <p class="eyebrow">llama.cpp Build Note</p>
+          <h1 id="doc-title">CUDA 13.0 빌드 기록</h1>
+          <p class="lead">
+            Ubuntu 24.04 환경에서 <code>llama.cpp</code>를 CUDA 백엔드로 빌드하며
+            확인한 CMake 선택, CUDA Toolkit 고정, OpenSSL/NCCL warning 처리,
+            실행 검증 절차를 정리했습니다.
+          </p>
+        </div>
+        <dl class="status-panel" aria-label="빌드 검증 요약">
+          <div>
+            <dt>Result</dt>
+            <dd>llama-cli version 9479 빌드 확인</dd>
+          </div>
+          <div>
+            <dt>Target</dt>
+            <dd>RTX 5070 Ti · CUDA backend</dd>
+          </div>
+          <div>
+            <dt>Source</dt>
+            <dd>llama.cpp 0b7154066</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="doc-section summary-section" id="summary">
+        <div>
+          <p class="eyebrow">Summary</p>
+          <h2>핵심 판단</h2>
+        </div>
+        <div>
+          <p class="lead">
+            <code>nvidia-smi</code>의 CUDA 13.2 표시는 드라이버가 지원하는 최대
+            런타임 버전입니다. 실제 빌드에는 <code>nvcc --version</code>으로 확인한
+            CUDA Toolkit 13.0을 명시적으로 사용했습니다.
+          </p>
+          <p class="doc-note">
+            공개 문서에서는 홈 디렉터리 계정명이 노출되지 않도록 로컬 경로를
+            <code>~/workspace/llama.cpp</code> 형태로 표기합니다.
+          </p>
+        </div>
+      </section>
+
+      <section class="doc-section" id="environment">
+        <div class="section-intro">
+          <p class="eyebrow">Environment</p>
+          <h2>확인된 빌드 환경</h2>
+        </div>
+        <div class="meta-grid">
+          <div class="meta-card"><span>OS</span><strong>Ubuntu 24.04.4 LTS</strong><code>Noble Numbat</code></div>
+          <div class="meta-card"><span>GPU</span><strong>NVIDIA GeForce RTX 5070 Ti</strong><code>VRAM 16303 MiB</code></div>
+          <div class="meta-card"><span>Driver</span><strong>595.71.05</strong><code>nvidia-smi CUDA 13.2</code></div>
+          <div class="meta-card"><span>Toolkit</span><strong>CUDA 13.0</strong><code>/usr/local/cuda-13.0 · nvcc 13.0.88</code></div>
+          <div class="meta-card"><span>Compiler</span><strong>GCC/G++ 13.3.0</strong><code>Ubuntu 13.3.0-6ubuntu2~24.04.1</code></div>
+          <div class="meta-card"><span>CMake</span><strong>4.3.3</strong><code>Kitware APT</code></div>
+          <div class="meta-card"><span>Ninja</span><strong>1.11.1</strong><code>/usr/bin/ninja</code></div>
+          <div class="meta-card success"><span>Build</span><strong>llama.cpp 9479</strong><code>built with GNU 13.3.0</code></div>
+        </div>
+      </section>
+
+      <section class="doc-section" id="commands">
+        <div class="section-intro">
+          <p class="eyebrow">Commands</p>
+          <h2>빌드 절차</h2>
+        </div>
+        <div class="step-list">
+          <article class="step-card">
+            <h3><span>01</span>기본 환경 확인</h3>
+            <pre><code>lsb_release -a
+nvidia-smi
+/usr/local/cuda-13.0/bin/nvcc --version
+gcc --version
+g++ --version
+cmake --version
+ninja --version</code></pre>
+          </article>
+
+          <article class="step-card">
+            <h3><span>02</span>Kitware CMake 설치</h3>
+            <p>Ubuntu 24.04 기본 CMake도 가능할 수 있지만, CUDA 13.x와 최신 C++/CUDA 프로젝트를 같이 다룰 환경이라 Kitware APT의 CMake 4.3.3을 사용했습니다.</p>
+            <pre><code>sudo apt-get update
+sudo apt-get install -y ca-certificates gpg wget
+
+test -f /usr/share/doc/kitware-archive-keyring/copyright || \
+wget -O - https://apt.kitware.com/keys/kitware-archive-latest.asc 2&gt;/dev/null | \
+gpg --dearmor | \
+sudo tee /usr/share/keyrings/kitware-archive-keyring.gpg &gt;/dev/null
+
+echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ noble main' | \
+sudo tee /etc/apt/sources.list.d/kitware.list &gt;/dev/null
+
+sudo apt-get update
+sudo apt-get install -y kitware-archive-keyring cmake</code></pre>
+          </article>
+
+          <article class="step-card">
+            <h3><span>03</span>OpenSSL warning 처리</h3>
+            <p><code>OpenSSL not found, HTTPS support disabled</code> warning이 보이면 HTTPS 기능 활성화를 위해 개발 패키지를 설치합니다.</p>
+            <pre><code>sudo apt-get update
+sudo apt-get install -y libssl-dev</code></pre>
+          </article>
+
+          <article class="step-card">
+            <h3><span>04</span>NCCL warning 처리</h3>
+            <p>단일 GPU 추론에는 치명적이지 않지만, CUDA Toolkit 13.0에 맞춰 NCCL 버전을 명시하면 warning을 줄이고 다중 GPU 환경 준비도 됩니다.</p>
+            <pre><code>apt-cache madison libnccl2
+apt-cache madison libnccl-dev
+
+sudo apt-get install -y \
+  libnccl2=2.28.9-1+cuda13.0 \
+  libnccl-dev=2.28.9-1+cuda13.0
+
+sudo apt-mark hold libnccl2 libnccl-dev</code></pre>
+          </article>
+
+          <article class="step-card">
+            <h3><span>05</span>CUDA 백엔드 configure</h3>
+            <pre><code>cd ~/workspace/llama.cpp
+
+cmake -B build-cuda -G Ninja \
+  -DGGML_CUDA=ON \
+  -DCUDAToolkit_ROOT=/usr/local/cuda-13.0 \
+  -DCMAKE_CUDA_COMPILER=/usr/local/cuda-13.0/bin/nvcc</code></pre>
+            <p>Configure 로그에서 <code>Found CUDAToolkit: /usr/local/cuda-13.0</code>, <code>Including CUDA backend</code>, <code>CMAKE_CUDA_ARCHITECTURES=120a-real</code>을 확인했습니다.</p>
+          </article>
+
+          <article class="step-card">
+            <h3><span>06</span>빌드</h3>
+            <pre><code>cmake --build build-cuda --config Release -j</code></pre>
+            <p>주요 산출물은 <code>build-cuda/bin/llama-cli</code>, <code>llama-server</code>, <code>llama</code>, <code>libggml-cuda.so</code>입니다.</p>
+          </article>
+
+          <article class="step-card final-step">
+            <h3><span>07</span>실행 검증</h3>
+            <pre><code>./build-cuda/bin/llama-cli --version
+./build-cuda/bin/llama-server --version</code></pre>
+            <p>확인된 출력은 <code>version: 9479 (0b7154066)</code>, <code>built with GNU 13.3.0 for Linux x86_64</code>였습니다.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="doc-section" id="run">
+        <div class="section-intro">
+          <p class="eyebrow">Run</p>
+          <h2>실행 예시</h2>
+        </div>
+        <div class="step-list">
+          <article class="step-card">
+            <h3><span>CLI</span>로컬 GGUF 모델 실행</h3>
+            <pre><code>./build-cuda/bin/llama-cli -m /path/to/model.gguf -ngl 999</code></pre>
+            <p><code>-ngl 999</code>는 가능한 많은 레이어를 GPU에 올리도록 하는 설정입니다. VRAM이 부족하면 값을 낮춥니다.</p>
+          </article>
+          <article class="step-card">
+            <h3><span>API</span>서버 실행</h3>
+            <pre><code>./build-cuda/bin/llama-server \
+  -m /path/to/model.gguf \
+  -ngl 999 \
+  --host 0.0.0.0 \
+  --port 8080</code></pre>
+          </article>
+        </div>
+      </section>
+
+      <section class="doc-section" id="path">
+        <div class="section-intro">
+          <p class="eyebrow">PATH</p>
+          <h2>실행 편의 설정</h2>
+        </div>
+        <p>매번 <code>build-cuda/bin</code> 경로를 입력하지 않으려면 <code>~/.local/bin</code>에 symlink를 둘 수 있습니다.</p>
+        <pre><code>mkdir -p ~/.local/bin
+
+ln -sf ~/workspace/llama.cpp/build-cuda/bin/llama-cli ~/.local/bin/llama-cli
+ln -sf ~/workspace/llama.cpp/build-cuda/bin/llama-server ~/.local/bin/llama-server
+ln -sf ~/workspace/llama.cpp/build-cuda/bin/llama-bench ~/.local/bin/llama-bench</code></pre>
+        <p><code>~/.local/bin</code>이 PATH에 없다면 shell 설정에 추가합니다.</p>
+        <pre><code>export PATH="$HOME/.local/bin:$PATH"</code></pre>
+        <p>모델 디렉터리를 <code>~/Models</code>로 정리한다면 다음 helper도 사용할 수 있습니다.</p>
+        <pre><code>export LLAMA_MODELS="$HOME/Models"
+
+llamac() {
+  llama-cli -m "$LLAMA_MODELS/$1" -ngl 999 "${@:2}"
+}
+
+llamas() {
+  llama-server -m "$LLAMA_MODELS/$1" -ngl 999 --host 0.0.0.0 --port "${2:-8080}" "${@:3}"
+}</code></pre>
+      </section>
+
+      <section class="doc-section" id="notes">
+        <div class="section-intro">
+          <p class="eyebrow">Notes</p>
+          <h2>주의 사항</h2>
+        </div>
+        <ul class="doc-list note-list">
+          <li><strong>CUDA 버전 표기</strong><span><code>nvidia-smi</code>의 CUDA 13.2는 드라이버 런타임 지원 버전입니다. 빌드에 쓰는 Toolkit은 <code>nvcc --version</code>으로 확인합니다.</span></li>
+          <li><strong>NCCL 버전</strong><span>NVIDIA APT 저장소 후보가 CUDA 13.2용 NCCL로 잡힐 수 있으므로 CUDA 13.0 Toolkit과 맞추려면 버전을 명시합니다.</span></li>
+          <li><strong>빌드 디렉터리</strong><span>기존 CPU 빌드와 섞지 않도록 <code>build-cuda</code>처럼 별도 디렉터리를 사용합니다.</span></li>
+          <li><strong>GPU 레이어</strong><span>실행 시 <code>-ngl 999</code>로 시작하고, VRAM 부족이 발생하면 값을 낮춥니다.</span></li>
+        </ul>
+      </section>
+
+      <section class="doc-section" id="sources">
+        <div class="section-intro">
+          <p class="eyebrow">Sources</p>
+          <h2>출처</h2>
+        </div>
+        <ul class="source-list">
+          <li><a href="https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md">llama.cpp build documentation</a> - CUDA backend 빌드 옵션과 CMake 빌드 흐름 참고.</li>
+          <li><a href="https://github.com/ggml-org/llama.cpp">ggml-org/llama.cpp GitHub</a> - 기준 저장소와 실행 파일 구조 확인.</li>
+          <li><a href="https://developer.nvidia.com/cuda-toolkit">NVIDIA CUDA Toolkit</a> - CUDA Toolkit 설치와 버전 확인 참고.</li>
+          <li><a href="https://apt.kitware.com/">Kitware APT Repository</a> - Ubuntu Noble용 최신 CMake 설치 참고.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="site-footer"><p>© 2026 Yeobeom. Built with GitHub Pages.</p></footer>
+  </body>
+</html>

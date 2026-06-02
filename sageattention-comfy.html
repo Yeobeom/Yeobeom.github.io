@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="ComfyUI, uv tool, RTX 5070 Ti 환경에서 SageAttention 2.2.0을 소스 빌드로 설치한 기록입니다."
+    />
+    <title>ComfyUI SageAttention 2.2.0 설치 기록</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Yeobeom home">Yeobeom</a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="/">홈</a>
+        <a href="#environment">환경</a>
+        <a href="#commands">명령어</a>
+        <a href="#sources">출처</a>
+      </nav>
+    </header>
+
+    <main class="doc">
+      <section class="doc-hero" aria-labelledby="doc-title">
+        <div class="doc-hero-copy">
+          <p class="eyebrow">ComfyUI Setup Note</p>
+          <h1 id="doc-title">SageAttention 2.2.0 설치 기록</h1>
+          <p class="lead">
+            uv tool로 설치한 Comfy CLI와 별개로, 실제 ComfyUI 런타임 venv에
+            SageAttention 2.2.0을 공식 GitHub 소스에서 빌드해 적용한 절차입니다.
+          </p>
+        </div>
+        <dl class="status-panel" aria-label="설치 검증 요약">
+          <div>
+            <dt>Result</dt>
+            <dd>ComfyUI에서 sage attention 적용 확인</dd>
+          </div>
+          <div>
+            <dt>Target</dt>
+            <dd>RTX 5070 Ti · Blackwell sm_120</dd>
+          </div>
+          <div>
+            <dt>Runtime</dt>
+            <dd>Python 3.12 · PyTorch 2.12.0+cu130</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="doc-section summary-section" id="summary">
+        <div>
+          <p class="eyebrow">Summary</p>
+          <h2>왜 소스 빌드했나</h2>
+        </div>
+        <div>
+          <p class="lead">
+            PyPI에서는 <code>sageattention</code> 1.0.6까지만 조회되어,
+            공식 <code>thu-ml/SageAttention</code> 저장소의 <code>v2.2.0</code>
+            태그를 ComfyUI 런타임 venv에 직접 빌드했습니다.
+          </p>
+          <p class="doc-note">
+            설치 대상은 Comfy CLI의 uv tool 환경이 아니라
+            <code>~/comfy/.venv</code>입니다. ComfyUI에서 사용하려면 실행
+            인자에 <code>--use-sage-attention</code>을 붙여야 합니다.
+          </p>
+        </div>
+      </section>
+
+      <section class="doc-section" id="environment">
+        <div class="section-intro">
+          <p class="eyebrow">Environment</p>
+          <h2>확인된 내 환경</h2>
+        </div>
+        <div class="meta-grid">
+          <div class="meta-card"><span>Comfy CLI</span><strong>comfy-cli v1.10.3</strong><code>~/.local/bin/comfy</code></div>
+          <div class="meta-card"><span>Install Mode</span><strong>uv tool</strong><code>~/comfy</code></div>
+          <div class="meta-card"><span>Runtime venv</span><strong>Python 3.12.3</strong><code>~/comfy/.venv</code></div>
+          <div class="meta-card"><span>PyTorch</span><strong>2.12.0+cu130</strong><code>CUDA 13.0 · Triton 3.7.0</code></div>
+          <div class="meta-card"><span>GPU</span><strong>RTX 5070 Ti</strong><code>Blackwell sm_120 · capability (12, 0)</code></div>
+          <div class="meta-card"><span>Compiler</span><strong>NVCC 13.0</strong><code>/usr/local/cuda-13.0/bin/nvcc</code></div>
+          <div class="meta-card"><span>Driver</span><strong>595.71.05</strong><code>nvidia-smi CUDA 13.2</code></div>
+          <div class="meta-card success"><span>Installed</span><strong>SageAttention 2.2.0</strong><code>verified in ComfyUI</code></div>
+        </div>
+      </section>
+
+      <section class="doc-section" id="commands">
+        <div class="section-intro">
+          <p class="eyebrow">Commands</p>
+          <h2>설치 절차</h2>
+        </div>
+        <div class="step-list">
+          <article class="step-card">
+            <h3><span>01</span>ComfyUI venv 확인</h3>
+            <pre><code>which comfy
+~/.local/bin/uv tool list
+~/comfy/.venv/bin/python --version
+~/comfy/.venv/bin/python -m pip show torch triton sageattention
+~/comfy/.venv/bin/python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0), torch.cuda.get_device_capability(0))"</code></pre>
+          </article>
+          <article class="step-card">
+            <h3><span>02</span>빌드 전 시스템 패키지</h3>
+            <p>최초 빌드 실패 원인은 <code>Python.h</code> 부재였습니다. Ubuntu 계열에서는 Python 개발 헤더가 필요합니다.</p>
+            <pre><code>sudo apt-get install -y python3.12-dev</code></pre>
+          </article>
+          <article class="step-card">
+            <h3><span>03</span>빌드 보조 패키지 설치</h3>
+            <pre><code>~/comfy/.venv/bin/python -m pip install -U pip setuptools wheel packaging ninja
+~/comfy/.venv/bin/python -m pip install 'setuptools&lt;82'</code></pre>
+            <p><code>setuptools</code>는 torch <code>2.12.0+cu130</code>의 요구조건 때문에 <code>82</code> 미만으로 되돌렸습니다.</p>
+          </article>
+          <article class="step-card">
+            <h3><span>04</span>SageAttention 2.2.0 소스 받기</h3>
+            <pre><code>mkdir -p ~/src
+git ls-remote --tags https://github.com/thu-ml/SageAttention.git
+git clone --branch v2.2.0 --depth 1 https://github.com/thu-ml/SageAttention.git ~/src/SageAttention</code></pre>
+          </article>
+          <article class="step-card">
+            <h3><span>05</span>RTX 5070 Ti Blackwell용 빌드 설치</h3>
+            <pre><code>cd ~/src/SageAttention
+rm -rf build
+env CUDA_HOME=/usr/local/cuda-13.0 \
+  TORCH_CUDA_ARCH_LIST=12.0 \
+  EXT_PARALLEL=4 \
+  NVCC_APPEND_FLAGS='--threads 8' \
+  MAX_JOBS=8 \
+  ~/comfy/.venv/bin/python setup.py install</code></pre>
+          </article>
+          <article class="step-card">
+            <h3><span>06</span>설치 검증</h3>
+            <pre><code>~/comfy/.venv/bin/python -m pip show sageattention
+
+~/comfy/.venv/bin/python -c "import sageattention, torch; from sageattention import sageattn; print('sageattention', getattr(sageattention, '__version__', 'no __version__'), sageattention.__file__); print('torch', torch.__version__, torch.version.cuda, torch.cuda.get_device_name(0), torch.cuda.get_device_capability(0))"
+
+~/comfy/.venv/bin/python -c "import torch; from sageattention import sageattn; q=torch.randn(1,4,2048,64,device='cuda',dtype=torch.float16); k=torch.randn_like(q); v=torch.randn_like(q); torch.cuda.synchronize(); y=sageattn(q,k,v,tensor_layout='HND',is_causal=False); torch.cuda.synchronize(); print(y.shape, y.dtype, y.device)"</code></pre>
+          </article>
+          <article class="step-card final-step">
+            <h3><span>07</span>ComfyUI 실행</h3>
+            <pre><code>~/.local/bin/comfy launch -- --listen 0.0.0.0 --disable-dynamic-vram --enable-manager --use-sage-attention</code></pre>
+            <p>정상 적용 시 ComfyUI 로그에 <code>Using sage attention</code>이 출력됩니다. 실제 확인한 HTTP 응답은 <code>http://127.0.0.1:8188</code>에서 <code>200 OK</code>였습니다.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="doc-section" id="models">
+        <div class="section-intro">
+          <p class="eyebrow">Models</p>
+          <h2>Anima/Qwen 모델 파일 배치</h2>
+          <p>이전에 받은 모델 파일은 다음 경로에 배치했습니다.</p>
+        </div>
+        <div class="model-list">
+          <div><span>Anima diffusion model</span><code>~/comfy/models/diffusion_models/anima-base-v1.0.safetensors</code></div>
+          <div><span>Qwen text encoder</span><code>~/comfy/models/text_encoders/qwen_3_06b_base.safetensors</code></div>
+          <div><span>Qwen image VAE</span><code>~/comfy/models/vae/qwen_image_vae.safetensors</code></div>
+        </div>
+      </section>
+
+      <section class="doc-section" id="notes">
+        <div class="section-intro">
+          <p class="eyebrow">Notes</p>
+          <h2>주의 사항</h2>
+        </div>
+        <ul class="doc-list note-list">
+          <li><strong>설치 위치</strong><span><code>uv tool</code>로 설치된 것은 Comfy CLI입니다. SageAttention은 ComfyUI를 실제로 실행하는 <code>~/comfy/.venv</code>에 설치해야 합니다.</span></li>
+          <li><strong>패키지 버전</strong><span>PyPI 조회 결과 <code>sageattention</code>은 <code>1.0.6</code>까지만 보였기 때문에, <code>2.2.0</code>은 공식 GitHub 태그에서 소스 빌드했습니다.</span></li>
+          <li><strong>GPU 아키텍처</strong><span>RTX 5070 Ti는 Blackwell <code>sm_120</code>이므로 <code>TORCH_CUDA_ARCH_LIST=12.0</code>과 CUDA 12.8 이상이 중요합니다. 현재 환경은 CUDA compiler 13.0이라 조건을 만족했습니다.</span></li>
+          <li><strong>실행 방식</strong><span><code>comfy launch --background</code>는 성공 메시지를 출력했지만 서버가 유지되지 않는 현상이 있었습니다. foreground/direct 실행에서는 SageAttention 적용과 HTTP 응답이 정상 확인됐습니다.</span></li>
+        </ul>
+      </section>
+
+      <section class="doc-section" id="sources">
+        <div class="section-intro">
+          <p class="eyebrow">Sources</p>
+          <h2>출처</h2>
+        </div>
+        <ul class="source-list">
+          <li><a href="https://github.com/thu-ml/SageAttention">thu-ml/SageAttention GitHub README</a> - SageAttention 2.2.0 소스 빌드 안내, CUDA 요구사항, Blackwell 관련 조건 확인.</li>
+          <li><a href="https://pypi.org/project/sageattention/">PyPI sageattention</a> - PyPI 배포 패키지 확인. 로컬 <code>pip index versions sageattention</code> 조회에서는 <code>1.0.6</code>까지 확인됨.</li>
+          <li><a href="https://github.com/Comfy-Org/comfy-cli">Comfy CLI GitHub</a> - <code>comfy launch</code>, <code>--background</code>, workspace 기반 실행 방식 참고.</li>
+          <li><a href="https://docs.comfy.org/comfy-cli/getting-started">ComfyUI CLI Getting Started</a> - Comfy CLI가 로컬 ComfyUI 설치/실행/관리 도구라는 점 확인.</li>
+          <li><a href="https://github.com/comfyanonymous/ComfyUI">ComfyUI GitHub</a> - ComfyUI 본체와 실행 인자 구조 참고. 로컬 코드에서는 <code>comfy/cli_args.py</code>에 <code>--use-sage-attention</code> 인자가 있음을 확인.</li>
+          <li><a href="https://huggingface.co/circlestone-labs/Anima">circlestone-labs/Anima on Hugging Face</a> - Anima/Qwen safetensors 파일 출처.</li>
+        </ul>
+      </section>
+    </main>
+    <footer class="site-footer"><p>© 2026 Yeobeom. Built with GitHub Pages.</p></footer>
+  </body>
+</html>
